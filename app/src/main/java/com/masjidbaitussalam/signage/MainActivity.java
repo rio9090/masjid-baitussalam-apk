@@ -18,8 +18,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
 
-    // Ganti URL di bawah ini dengan URL halaman jadwal/signage Masjid Baitussalam
-    private static final String TARGET_URL = "https://contoh-url-jadwal-masjid.com";
+    private static final String TARGET_URL = "https://bangjoker900.pythonanywhere.com/display";
 
     private WebView webView;
 
