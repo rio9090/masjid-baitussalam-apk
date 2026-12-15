@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -21,6 +22,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String TARGET_URL = "https://bangjoker900.pythonanywhere.com/display";
 
     private WebView webView;
+    private boolean isRenderingErrorShown = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -53,37 +55,62 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
+                isRenderingErrorShown = false;
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                enableFullScreenMode();
+                view.post(() -> {
+                    if (webView != null) {
+                        webView.requestLayout();
+                        webView.invalidate();
+                    }
+                });
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
-                // Jika halaman utama gagal dimuat, tampilkan pesan sederhana agar tidak blank gelap
-                if (request != null && request.isForMainFrame()) {
-                    String htmlError = "<html><body style='background:#111;color:#fff;font-family:sans-serif;"
-                            + "display:flex;flex-direction:column;justify-content:center;align-items:center;"
-                            + "height:100vh;margin:0;text-align:center;padding:24px;'>"
-                            + "<h2>Koneksi Terputus atau Halaman Gagal Dimuat</h2>"
-                            + "<p style='color:#bbb;'>Periksa koneksi internet/jaringan lalu muat ulang halaman.</p>"
-                            + "<button onclick='location.reload()' style='padding:12px 24px;font-size:16px;"
-                            + "border:none;border-radius:8px;background:#16a34a;color:#fff;'>Muat Ulang</button>"
-                            + "</body></html>";
-                    view.loadDataWithBaseURL(null, htmlError, "text/html", "UTF-8", null);
+                if (request != null && request.isForMainFrame() && !isRenderingErrorShown) {
+                    isRenderingErrorShown = true;
+                    tampilkanHalamanError(view, "Periksa koneksi internet/jaringan lalu muat ulang halaman.");
                 }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && detail != null && !detail.didCrash()) {
+                    // Proses renderer dihentikan sistem: coba muat ulang halaman secara bersih
+                    if (webView != null) {
+                        webView.loadUrl(TARGET_URL);
+                    }
+                    return true;
+                }
+
+                if (webView != null) {
+                    tampilkanHalamanError(view, "Tampilan WebView di perangkat STB terhenti. Tekan Muat Ulang.");
+                    return true;
+                }
+                return super.onRenderProcessGone(view, detail);
             }
         });
 
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
-        } else {
-            webView.loadUrl(TARGET_URL);
-        }
+        // Selalu muat TARGET_URL langsung saat dibuka agar tidak terjebak state kosong/hitam
+        webView.loadUrl(TARGET_URL);
+    }
+
+    private void tampilkanHalamanError(WebView view, String pesanDetail) {
+        if (view == null) return;
+        String htmlError = "<html><body style='background:#111;color:#fff;font-family:sans-serif;"
+                + "display:flex;flex-direction:column;justify-content:center;align-items:center;"
+                + "height:100vh;margin:0;text-align:center;padding:24px;'>"
+                + "<h2>Koneksi Terputus atau Halaman Gagal Dimuat</h2>"
+                + "<p style='color:#bbb;'>" + pesanDetail + "</p>"
+                + "<button onclick='location.reload()' style='padding:12px 24px;font-size:16px;"
+                + "border:none;border-radius:8px;background:#16a34a;color:#fff;'>Muat Ulang</button>"
+                + "</body></html>";
+        view.loadDataWithBaseURL(null, htmlError, "text/html", "UTF-8", null);
     }
 
     private void enableFullScreenMode() {
@@ -112,6 +139,9 @@ public class MainActivity extends AppCompatActivity {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
             enableFullScreenMode();
+            if (webView != null) {
+                webView.requestLayout();
+            }
         }
     }
 
